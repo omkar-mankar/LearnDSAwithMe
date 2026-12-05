@@ -1,0 +1,20 @@
+# Dependencies
+node_modules/
+
+# Build outputs & compiled binaries
+frontend/dist/
+c_engine/bin/
+*.exe
+*.o
+*.out
+*.tsbuildinfo
+
+# Local user data & auth secrets
+server/data/
+.env
+.env.*
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db
