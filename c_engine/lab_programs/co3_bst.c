@@ -129,3 +129,61 @@ int main(void) {
 
     return 0;
 }
+
+/* 5. General Binary Tree (Level-Order Insert & Deepest-Replace Delete - Assignment 5A) */
+struct Node *insertBinaryTree(struct Node *root, int val) {
+    struct Node *newNode = createNode(val);
+    if (root == NULL) return newNode;
+    struct Node *queue[100];
+    int front = 0, rear = 0;
+    queue[rear++] = root;
+    while (front < rear) {
+        struct Node *temp = queue[front++];
+        if (temp->left == NULL) { temp->left = newNode; return root; }
+        queue[rear++] = temp->left;
+        if (temp->right == NULL) { temp->right = newNode; return root; }
+        queue[rear++] = temp->right;
+    }
+    return root;
+}
+
+void deleteDeepestBinaryTree(struct Node *root, struct Node *deepNode) {
+    struct Node *queue[100];
+    int front = 0, rear = 0;
+    queue[rear++] = root;
+    while (front < rear) {
+        struct Node *temp = queue[front++];
+        if (temp->right) {
+            if (temp->right == deepNode) { temp->right = NULL; free(deepNode); return; }
+            queue[rear++] = temp->right;
+        }
+        if (temp->left) {
+            if (temp->left == deepNode) { temp->left = NULL; free(deepNode); return; }
+            queue[rear++] = temp->left;
+        }
+    }
+}
+
+struct Node *deleteBinaryTree(struct Node *root, int key) {
+    if (root == NULL) return NULL;
+    if (root->left == NULL && root->right == NULL) {
+        if (root->data == key) { free(root); return NULL; }
+        return root;
+    }
+    struct Node *queue[100];
+    int front = 0, rear = 0;
+    queue[rear++] = root;
+    struct Node *keyNode = NULL, *temp = NULL;
+    while (front < rear) {
+        temp = queue[front++];
+        if (temp->data == key) keyNode = temp;
+        if (temp->left) queue[rear++] = temp->left;
+        if (temp->right) queue[rear++] = temp->right;
+    }
+    if (keyNode != NULL) {
+        int x = temp->data;
+        deleteDeepestBinaryTree(root, temp);
+        keyNode->data = x;
+    }
+    return root;
+}

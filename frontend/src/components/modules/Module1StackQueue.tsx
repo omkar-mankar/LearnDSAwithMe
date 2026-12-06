@@ -12,9 +12,12 @@ import { usePredictPlayback } from '../../hooks/usePredictPlayback';
 const CO1_PRESETS: StudentPreset[] = [
   { id: 'balanced', label: 'Balanced Check: {[a + b] * (c - d)}' },
   { id: 'unbalanced', label: 'Unbalanced Error: {[a + b)}' },
+  { id: 'postfix_direct', label: 'Postfix Eval: 55+2/' },
   { id: 'infix', label: 'Math Eval: (3 + 4) * 5 - 6 / 2' },
-  { id: 'rr', label: 'CPU Round Robin (4 short/long jobs)' },
-  { id: 'fcfs', label: 'CPU FCFS (Compare Wait Time)' },
+  { id: 'rr', label: 'CPU Round Robin (Assign 1)' },
+  { id: 'fcfs', label: 'CPU FCFS (Assign 1)' },
+  { id: 'deque_sjf', label: 'Deque: Short-Front / Long-Rear' },
+  { id: 'sjf', label: 'Priority Queue: SJF (Assign 1)' },
   { id: 'circular', label: 'Circular Queue Wrap-Around' }
 ];
 
@@ -47,7 +50,7 @@ export const Module1StackQueue: React.FC<Props> = ({ onTelemetryUpdate }) => {
   const [error, setError] = useState<string | null>(null);
 
   // Schedule state
-  const [schedAlgo, setSchedAlgo] = useState<'fcfs' | 'rr' | 'deque_steal' | 'priority'>('rr');
+  const [schedAlgo, setSchedAlgo] = useState<'fcfs' | 'rr' | 'deque_steal' | 'deque_sjf' | 'priority' | 'sjf'>('rr');
   const [quantum, setQuantum] = useState(2);
   const [jobs, setJobs] = useState<JobRow[]>([
     { name: 'P1', arrival: 0, burst: 5, priority: 2, urgent: false },
@@ -66,7 +69,7 @@ export const Module1StackQueue: React.FC<Props> = ({ onTelemetryUpdate }) => {
   const [queueTrace, setQueueTrace] = useState<QueueOpsTrace | null>(null);
 
   // Stack apps state
-  const [stackApp, setStackApp] = useState<'infix_postfix' | 'delimiters' | 'reverse' | 'stack_ops'>('infix_postfix');
+  const [stackApp, setStackApp] = useState<'infix_postfix' | 'postfix_eval' | 'delimiters' | 'reverse' | 'stack_ops'>('infix_postfix');
   const [stackInput, setStackInput] = useState('(12 + 3) * 4 - 6 / 2');
   const [stackPushVal, setStackPushVal] = useState(25);
   const [stackOpsList, setStackOpsList] = useState<string[]>(['PUSH 10', 'PUSH 25', 'PUSH 40', 'POP']);
@@ -226,10 +229,12 @@ export const Module1StackQueue: React.FC<Props> = ({ onTelemetryUpdate }) => {
     const defInp =
       app === 'infix_postfix'
         ? '(12 + 3) * 4 - 6 / 2'
+        : app === 'postfix_eval'
+        ? '55+2/'
         : app === 'delimiters'
         ? '{[a+(b*c)]-(d/e)}'
         : app === 'reverse'
-        ? 'LEARNDSA'
+        ? 'ALGORITHM'
         : '';
     setStackInput(defInp);
     runStackApp(app, defInp, stackOpsList, false);
@@ -255,18 +260,29 @@ export const Module1StackQueue: React.FC<Props> = ({ onTelemetryUpdate }) => {
       setStackApp('delimiters');
       setStackInput('{[a + b)}');
       runStackApp('delimiters', '{[a + b)}', stackOpsList, false);
+    } else if (id === 'postfix_direct') {
+      setSubTab('stack_apps');
+      setStackApp('postfix_eval');
+      setStackInput('55+2/');
+      runStackApp('postfix_eval', '55+2/', stackOpsList, false);
     } else if (id === 'infix') {
       setSubTab('stack_apps');
       setStackApp('infix_postfix');
       setStackInput('(3 + 4) * 5 - 6 / 2');
       runStackApp('infix_postfix', '(3 + 4) * 5 - 6 / 2', stackOpsList, false);
-    } else if (id === 'rr' || id === 'fcfs') {
-      const presetJobs: JobRow[] = [
-        { name: 'P1', arrival: 0, burst: 8, priority: 2, urgent: false },
-        { name: 'P2', arrival: 1, burst: 2, priority: 1, urgent: true },
-        { name: 'P3', arrival: 2, burst: 1, priority: 3, urgent: false },
-        { name: 'P4', arrival: 3, burst: 2, priority: 2, urgent: false }
-      ];
+    } else if (id === 'rr' || id === 'fcfs' || id === 'deque_sjf' || id === 'sjf') {
+      const presetJobs: JobRow[] =
+        id === 'deque_sjf' || id === 'sjf'
+          ? [
+              { name: 'J1', arrival: 0, burst: 6, priority: 2, urgent: false },
+              { name: 'J2', arrival: 0, burst: 2, priority: 1, urgent: true },
+              { name: 'J3', arrival: 0, burst: 4, priority: 3, urgent: false }
+            ]
+          : [
+              { name: 'J1', arrival: 0, burst: 5, priority: 2, urgent: false },
+              { name: 'J2', arrival: 0, burst: 3, priority: 1, urgent: true },
+              { name: 'J3', arrival: 0, burst: 4, priority: 3, urgent: false }
+            ];
       setSubTab('schedule');
       setSchedAlgo(id);
       setQuantum(2);
@@ -433,7 +449,9 @@ export const Module1StackQueue: React.FC<Props> = ({ onTelemetryUpdate }) => {
                   >
                     <option value="fcfs">FCFS (Linear Queue)</option>
                     <option value="rr">Round Robin (Circular Queue)</option>
+                    <option value="deque_sjf">Deque (Short Front / Long Rear)</option>
                     <option value="deque_steal">Work-Stealing (Deque)</option>
+                    <option value="sjf">SJF Scheduling (Priority Queue)</option>
                     <option value="priority">Priority Scheduling (PQ)</option>
                   </select>
                 </div>
@@ -578,6 +596,7 @@ export const Module1StackQueue: React.FC<Props> = ({ onTelemetryUpdate }) => {
                 className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800"
               >
                 <option value="infix_postfix">Infix → Postfix &amp; Evaluate</option>
+                <option value="postfix_eval">Evaluate Postfix Directly</option>
                 <option value="delimiters">Bracket &amp; Delimiter Matcher</option>
                 <option value="reverse">String Reversal</option>
                 <option value="stack_ops">Interactive Stack (Push / Pop)</option>

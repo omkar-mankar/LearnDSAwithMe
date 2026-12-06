@@ -110,6 +110,7 @@ export function findLabActiveLine(
   }
 
   if (topic === 'co3_bst') {
+    if (act === 'DELETE_REPLACE') return findLine(lines, 'deleteDeepestBinaryTree(root, temp);');
     if (act === 'INSERT_CREATE') return findLine(lines, 'return createNode(value);');
     if (act === 'INSERT_COMPARE') {
       return expl.includes('LEFT')

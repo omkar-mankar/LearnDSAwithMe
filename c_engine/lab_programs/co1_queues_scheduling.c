@@ -101,10 +101,61 @@ void roundRobinDemo(void) {
     printf("Average Waiting Time = %.2f\n", totalWait / n);
 }
 
+/* 4. Deque Scheduling (Shorter Burst at Front, Longer Burst at Rear - Assignment 1) */
+void dequeScheduleDemo(void) {
+    int n = 3;
+    int burst[3] = {6, 2, 4};
+    int dq[MAX], dqBt[MAX];
+    int front = -1, rear = -1;
+
+    for (int i = 0; i < n; i++) {
+        if (front == -1) {
+            front = rear = 0;
+            dq[front] = i + 1; dqBt[front] = burst[i];
+        } else if (burst[i] <= dqBt[front]) {
+            front = (front - 1 + MAX) % MAX;
+            dq[front] = i + 1; dqBt[front] = burst[i];
+        } else {
+            rear = (rear + 1) % MAX;
+            dq[rear] = i + 1; dqBt[rear] = burst[i];
+        }
+    }
+
+    int time = 0;
+    while (front != -1) {
+        int id = dq[front], bt = dqBt[front];
+        time += bt;
+        printf("Deque Executed J%d | CT=%d | TAT=%d | WT=%d\n", id, time, time, time - bt);
+        if (front == rear) front = rear = -1;
+        else front = (front + 1) % MAX;
+    }
+}
+
+/* 5. Priority Queue (Shortest Job First - Assignment 1) */
+void prioritySjfDemo(void) {
+    int n = 3;
+    int pqId[3] = {1, 2, 3}, pqBt[3] = {6, 2, 4};
+    int time = 0, rem = n;
+    while (rem > 0) {
+        int minIdx = 0;
+        for (int i = 1; i < rem; i++) {
+            if (pqBt[i] < pqBt[minIdx]) minIdx = i;
+        }
+        int id = pqId[minIdx], bt = pqBt[minIdx];
+        time += bt;
+        printf("SJF Executed J%d | CT=%d | TAT=%d | WT=%d\n", id, time, time, time - bt);
+        for (int i = minIdx; i < rem - 1; i++) {
+            pqId[i] = pqId[i + 1];
+            pqBt[i] = pqBt[i + 1];
+        }
+        rem--;
+    }
+}
+
 int main(void) {
     int choice, value;
     do {
-        printf("\n1. Linear Enqueue\n2. Linear Dequeue\n3. Circular Enqueue\n4. Circular Dequeue\n5. Round Robin Demo\n6. Exit\nEnter choice: ");
+        printf("\n1. Linear Enqueue\n2. Linear Dequeue\n3. Circular Enqueue\n4. Circular Dequeue\n5. Round Robin Demo\n6. Deque (Shorter Front / Longer Rear)\n7. Priority Queue (SJF)\n8. Exit\nEnter choice: ");
         if (scanf("%d", &choice) != 1) break;
 
         switch (choice) {
@@ -130,12 +181,18 @@ int main(void) {
                 roundRobinDemo();
                 break;
             case 6:
+                dequeScheduleDemo();
+                break;
+            case 7:
+                prioritySjfDemo();
+                break;
+            case 8:
                 printf("Exiting...\n");
                 break;
             default:
                 printf("Invalid Choice\n");
         }
-    } while (choice != 6);
+    } while (choice != 8);
 
     return 0;
 }

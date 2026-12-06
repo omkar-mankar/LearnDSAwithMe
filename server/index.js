@@ -202,6 +202,10 @@ app.post('/api/run/:module', async (req, res) => {
   }
 });
 
+app.get('/favicon.ico', (_req, res) => {
+  res.status(204).end();
+});
+
 const distDir = path.resolve(__dirname, '..', 'frontend', 'dist');
 if (fs.existsSync(distDir)) {
   app.use(express.static(distDir));
@@ -210,7 +214,14 @@ if (fs.existsSync(distDir)) {
   });
 }
 
-app.listen(PORT, () => {
+app.use((err, _req, res, _next) => {
+  console.error('[Server Error]', err);
+  if (!res.headersSent) {
+    res.status(500).json({ error: err?.message || 'Internal server error' });
+  }
+});
+
+app.listen(PORT, '0.0.0.0', () => {
   console.log(`[DSA Studio API Bridge] Listening on http://localhost:${PORT}`);
   console.log(`[DSA Studio API Bridge] C Engine Binaries: ${BIN_DIR}`);
 });

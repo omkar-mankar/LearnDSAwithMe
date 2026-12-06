@@ -457,7 +457,7 @@ static void deleteByPosition(SinglyLinkedList *list, int position, JsonBuf *step
 static void searchLinkedList(const SinglyLinkedList *list, int searchValue, JsonBuf *steps,
                              int *stepCount, int mallocCount, int freeCount) {
     SllNode *currentNode = list->head;
-    int position = 0;
+    int position = 1;
 
     while (currentNode != NULL) {
         if (currentNode->data == searchValue) {

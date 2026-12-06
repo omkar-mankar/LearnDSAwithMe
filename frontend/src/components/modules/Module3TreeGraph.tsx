@@ -10,6 +10,7 @@ import { QuickPresetsBar, type StudentPreset } from '../QuickPresetsBar';
 import { usePredictPlayback } from '../../hooks/usePredictPlayback';
 
 const CO3_PRESETS: StudentPreset[] = [
+  { id: 'bt_level', label: 'Binary Tree: Level-Order (Assign 5A)' },
   { id: 'bst_leaf', label: 'BST: Delete Leaf (20)' },
   { id: 'bst_one', label: 'BST: Delete 1-Child (20 → 30)' },
   { id: 'bst_two', label: 'BST: Delete 2-Child Root (50)' },
@@ -30,7 +31,7 @@ export const Module3TreeGraph: React.FC<Props> = ({ onTelemetryUpdate }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [bstInit] = useState('50,30,70,20,40,60,80');
+  const [treeMode, setTreeMode] = useState<'bst' | 'bt'>('bst');
   const [bstStructureOps, setBstStructureOps] = useState<string[]>([]);
   const [bstVal, setBstVal] = useState(45);
   const [bstTrace, setBstTrace] = useState<BstTrace | null>(null);
@@ -54,7 +55,9 @@ export const Module3TreeGraph: React.FC<Props> = ({ onTelemetryUpdate }) => {
 
   const pb = usePredictPlayback(totalSteps, getStepTag);
 
-  const runBst = useCallback(async (structOps: string[], activeOp: string, autoPlay = false) => {
+  const runBst = useCallback(async (structOps: string[], activeOp: string, autoPlay = false, modeOverride?: 'bst' | 'bt') => {
+    const mode = modeOverride ?? treeMode;
+    const initStr = mode === 'bt' ? '10,20,30,40,50' : '50,30,70,20,40,60,80';
     setLoading(true);
     setError(null);
     pb.setIsPlaying(false);
@@ -62,7 +65,8 @@ export const Module3TreeGraph: React.FC<Props> = ({ onTelemetryUpdate }) => {
       const prevSteps = structOps.length > 0 && bstTrace ? bstTrace.steps.length : 0;
       const allOps = [...structOps, activeOp].filter(Boolean).join(',');
       const res = await runCModule<BstTrace>('co3_tree_graph', 'bst', {
-        init: bstInit,
+        mode,
+        init: initStr,
         ops: allOps || 'INORDER'
       });
       setBstTrace(res);
@@ -74,7 +78,7 @@ export const Module3TreeGraph: React.FC<Props> = ({ onTelemetryUpdate }) => {
     } finally {
       setLoading(false);
     }
-  }, [bstInit, bstTrace]);
+  }, [treeMode, bstTrace]);
 
   const runGraph = useCallback(async (algo = graphAlgo, vCount = vertices, isDir = directed, st = startV, edges = edgesInput) => {
     setLoading(true);
@@ -187,22 +191,32 @@ export const Module3TreeGraph: React.FC<Props> = ({ onTelemetryUpdate }) => {
   const handleSelectPreset = (id: string) => {
     setActivePreset(id);
     const campusEdges = '0-1:4,0-2:2,1-2:1,1-3:5,2-4:7,3-4:2';
-    if (id === 'bst_leaf') {
+    if (id === 'bt_level') {
       setSubTab('bst');
+      setTreeMode('bt');
       setBstStructureOps(['DELETE 20']);
-      runBst([], 'DELETE 20', false);
+      setBstVal(20);
+      runBst([], 'DELETE 20', false, 'bt');
+    } else if (id === 'bst_leaf') {
+      setSubTab('bst');
+      setTreeMode('bst');
+      setBstStructureOps(['DELETE 20']);
+      runBst([], 'DELETE 20', false, 'bst');
     } else if (id === 'bst_one') {
       setSubTab('bst');
+      setTreeMode('bst');
       setBstStructureOps(['DELETE 20', 'DELETE 30']);
-      runBst(['DELETE 20'], 'DELETE 30', false);
+      runBst(['DELETE 20'], 'DELETE 30', false, 'bst');
     } else if (id === 'bst_two') {
       setSubTab('bst');
+      setTreeMode('bst');
       setBstStructureOps(['DELETE 50']);
-      runBst([], 'DELETE 50', false);
+      runBst([], 'DELETE 50', false, 'bst');
     } else if (id === 'bst_inorder') {
       setSubTab('bst');
+      setTreeMode('bst');
       setBstStructureOps([]);
-      runBst([], 'INORDER', false);
+      runBst([], 'INORDER', false, 'bst');
     } else if (id === 'campus_bfs') {
       setSubTab('graph');
       setGraphAlgo('bfs');
@@ -257,6 +271,22 @@ export const Module3TreeGraph: React.FC<Props> = ({ onTelemetryUpdate }) => {
         {subTab === 'bst' ? (
           <div className="space-y-2.5">
             <div className="flex flex-wrap items-end gap-2">
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Tree Type</label>
+                <select
+                  value={treeMode}
+                  onChange={(e) => {
+                    const m = e.target.value as 'bst' | 'bt';
+                    setTreeMode(m);
+                    setBstStructureOps([]);
+                    runBst([], 'LEVELORDER', false, m);
+                  }}
+                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-slate-800"
+                >
+                  <option value="bst">Binary Search Tree (BST)</option>
+                  <option value="bt">Binary Tree (Level-Order)</option>
+                </select>
+              </div>
               <div>
                 <label className="block text-xs font-medium text-slate-600 mb-1">Number</label>
                 <input

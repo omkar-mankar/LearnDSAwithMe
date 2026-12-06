@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <ctype.h>
+#include <math.h>
 
 char stack[100];
 int top = -1;
@@ -142,6 +143,8 @@ void evaluatePostfix(void) {
                 case '-': pushInt(a - b); break;
                 case '*': pushInt(a * b); break;
                 case '/': pushInt(a / b); break;
+                case '%': pushInt(a % b); break;
+                case '^': pushInt((int)pow(a, b)); break;
             }
         }
     }

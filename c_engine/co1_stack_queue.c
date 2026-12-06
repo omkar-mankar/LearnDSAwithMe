@@ -1057,17 +1057,18 @@ static void runDequeStealScheduling(SchedJob *jobs, int numJobs, JsonBuf *steps,
 }
 
 /*
- * Priority CPU Scheduling via Priority Queue
- * Core Idea: Always dispatches the waiting job with the smallest priority number first.
+ * Priority / Shortest Job First (SJF) CPU Scheduling via Priority Queue
+ * Core Idea: Always dispatches the waiting job with the smallest key (priority or burst time) first.
  * Time Complexity: O(N^2) with ordered-array Priority Queue.
- * Real-World Analogy: Boarding a plane where priority pass holders board before general passengers.
+ * Real-World Analogy: Boarding a plane or shortest-checkout express lane first.
  */
-static void runPriorityScheduling(SchedJob *jobs, int numJobs, JsonBuf *steps,
+static void runPriorityScheduling(SchedJob *jobs, int numJobs, int useBurstAsKey, JsonBuf *steps,
                                   int *stepCount, JsonBuf *gantt, int *ganttCount) {
     PriorityQueue pq;
     pq_init(&pq, MAX_Q_CAP);
     const char *queueLabels[MAX_Q_CAP];
     char msg[256];
+    const char *algoName = useBurstAsKey ? "sjf" : "priority";
 
     int completed = 0;
     int currentTime = 0;
@@ -1075,15 +1076,18 @@ static void runPriorityScheduling(SchedJob *jobs, int numJobs, JsonBuf *steps,
     while (completed < numJobs) {
         for (int i = 0; i < numJobs; ++i) {
             if (!jobs[i].enqueued && jobs[i].arrival <= currentTime) {
-                pq_enqueue(&pq, i, jobs[i].priority);
+                int keyVal = useBurstAsKey ? jobs[i].burst : jobs[i].priority;
+                pq_enqueue(&pq, i, keyVal);
                 jobs[i].enqueued = 1;
                 int qLen = 0;
                 for (int k = 0; k < pq.size; ++k) {
                     queueLabels[qLen++] = jobs[pq.queueArray[k].value].name;
                 }
-                snprintf(msg, sizeof(msg), "t=%d: Job %.15s (priority=%d) added to Priority Queue.",
-                         currentTime, jobs[i].name, jobs[i].priority);
-                logScheduleStep(steps, stepCount, __LINE__, "priority", "ENQUEUE", msg, currentTime,
+                snprintf(msg, sizeof(msg),
+                         useBurstAsKey ? "t=%d: Job %.15s (burst=%d) added to SJF Priority Queue."
+                                       : "t=%d: Job %.15s (priority=%d) added to Priority Queue.",
+                         currentTime, jobs[i].name, keyVal);
+                logScheduleStep(steps, stepCount, __LINE__, algoName, "ENQUEUE", msg, currentTime,
                                 pq.size > 0 ? 0 : -1, pq.size - 1, queueLabels, qLen, jobs, numJobs, "IDLE");
             }
         }
@@ -1109,7 +1113,8 @@ static void runPriorityScheduling(SchedJob *jobs, int numJobs, JsonBuf *steps,
 
         for (int i = 0; i < numJobs; ++i) {
             if (!jobs[i].enqueued && jobs[i].arrival <= currentTime) {
-                pq_enqueue(&pq, i, jobs[i].priority);
+                int keyVal = useBurstAsKey ? jobs[i].burst : jobs[i].priority;
+                pq_enqueue(&pq, i, keyVal);
                 jobs[i].enqueued = 1;
             }
         }
@@ -1119,10 +1124,96 @@ static void runPriorityScheduling(SchedJob *jobs, int numJobs, JsonBuf *steps,
         for (int k = 0; k < pq.size; ++k) {
             queueLabels[qLen++] = jobs[pq.queueArray[k].value].name;
         }
-        snprintf(msg, sizeof(msg), "Dispatched highest-priority %.15s (prio=%d) [%d..%d].",
-                 jobs[jobIndex].name, jobs[jobIndex].priority, startTime, endTime);
-        logScheduleStep(steps, stepCount, __LINE__, "priority", "DISPATCH", msg, currentTime,
+        snprintf(msg, sizeof(msg),
+                 useBurstAsKey ? "Dispatched shortest job %.15s (burst=%d) [%d..%d]."
+                               : "Dispatched highest-priority %.15s (prio=%d) [%d..%d].",
+                 jobs[jobIndex].name, useBurstAsKey ? jobs[jobIndex].burst : jobs[jobIndex].priority,
+                 startTime, endTime);
+        logScheduleStep(steps, stepCount, __LINE__, algoName, "DISPATCH", msg, currentTime,
                         pq.size > 0 ? 0 : -1, pq.size - 1, queueLabels, qLen, jobs, numJobs, jobs[jobIndex].name);
+    }
+}
+
+/*
+ * Deque Scheduling (Shorter Burst at Front, Longer Burst at Rear)
+ * Core Idea: Place shorter jobs at the front of the Deque and longer jobs at the rear, then dispatch from front.
+ * Time Complexity: O(N) total deque operations.
+ * Real-World Analogy: Express lane at front for small baskets, regular lane at rear for full carts.
+ */
+static void runDequeSjfScheduling(SchedJob *jobs, int numJobs, JsonBuf *steps,
+                                  int *stepCount, JsonBuf *gantt, int *ganttCount) {
+    Deque deque;
+    dq_init(&deque, MAX_Q_CAP);
+    const char *queueLabels[MAX_Q_CAP];
+    char msg[256];
+
+    int completed = 0;
+    int currentTime = 0;
+
+    while (completed < numJobs) {
+        for (int i = 0; i < numJobs; ++i) {
+            if (!jobs[i].enqueued && jobs[i].arrival <= currentTime) {
+                int toFront = dq_is_empty(&deque) ||
+                              (jobs[i].burst <= jobs[deque.queueArray[deque.front]].burst);
+                if (toFront) {
+                    dq_insert_front(&deque, i);
+                } else {
+                    dq_insert_rear(&deque, i);
+                }
+                jobs[i].enqueued = 1;
+                int qLen = 0;
+                for (int k = 0; k < deque.count; ++k) {
+                    int slot = (deque.front + k) % deque.maxSize;
+                    queueLabels[qLen++] = jobs[deque.queueArray[slot]].name;
+                }
+                snprintf(msg, sizeof(msg),
+                         toFront ? "t=%d: %.15s (BT=%d) inserted at FRONT (shorter burst)."
+                                 : "t=%d: %.15s (BT=%d) inserted at REAR (longer burst).",
+                         currentTime, jobs[i].name, jobs[i].burst);
+                logScheduleStep(steps, stepCount, __LINE__, "deque_sjf",
+                                toFront ? "INSERT_FRONT" : "INSERT_REAR", msg,
+                                currentTime, deque.front, deque.rear, queueLabels, qLen, jobs, numJobs, "IDLE");
+            }
+        }
+
+        if (dq_is_empty(&deque)) {
+            recordGanttBlock(gantt, ganttCount, "IDLE", "CPU-1", currentTime, currentTime + 1);
+            currentTime = currentTime + 1;
+            continue;
+        }
+
+        int cpuJob = -1;
+        dq_delete_front(&deque, &cpuJob);
+
+        int startTime = currentTime;
+        int endTime = startTime + jobs[cpuJob].burst;
+        jobs[cpuJob].remaining = 0;
+        jobs[cpuJob].completion = endTime;
+        jobs[cpuJob].turnaround = endTime - jobs[cpuJob].arrival;
+        jobs[cpuJob].waiting = jobs[cpuJob].turnaround - jobs[cpuJob].burst;
+        completed = completed + 1;
+        currentTime = endTime;
+        recordGanttBlock(gantt, ganttCount, jobs[cpuJob].name, "CPU-1 (Front)", startTime, endTime);
+
+        for (int i = 0; i < numJobs; ++i) {
+            if (!jobs[i].enqueued && jobs[i].arrival <= currentTime) {
+                int toFront = dq_is_empty(&deque) ||
+                              (jobs[i].burst <= jobs[deque.queueArray[deque.front]].burst);
+                if (toFront) dq_insert_front(&deque, i);
+                else dq_insert_rear(&deque, i);
+                jobs[i].enqueued = 1;
+            }
+        }
+
+        int qLen = 0;
+        for (int k = 0; k < deque.count; ++k) {
+            int slot = (deque.front + k) % deque.maxSize;
+            queueLabels[qLen++] = jobs[deque.queueArray[slot]].name;
+        }
+        snprintf(msg, sizeof(msg), "Executed %.15s (BT=%d) from FRONT [%d..%d].",
+                 jobs[cpuJob].name, jobs[cpuJob].burst, startTime, endTime);
+        logScheduleStep(steps, stepCount, __LINE__, "deque_sjf", "DELETE_FRONT",
+                        msg, currentTime, deque.front, deque.rear, queueLabels, qLen, jobs, numJobs, jobs[cpuJob].name);
     }
 }
 
@@ -1158,9 +1249,13 @@ void co1_run_schedule(const char *payload, JsonBuf *out) {
         runRoundRobinScheduling(jobs, numJobs, quantum, &steps, &stepCount, &gantt, &ganttCount);
     } else if (strcmp(algo, "deque_steal") == 0) {
         runDequeStealScheduling(jobs, numJobs, &steps, &stepCount, &gantt, &ganttCount);
+    } else if (strcmp(algo, "deque_sjf") == 0) {
+        runDequeSjfScheduling(jobs, numJobs, &steps, &stepCount, &gantt, &ganttCount);
+    } else if (strcmp(algo, "sjf") == 0) {
+        runPriorityScheduling(jobs, numJobs, 1, &steps, &stepCount, &gantt, &ganttCount);
     } else {
         strcpy(algo, "priority");
-        runPriorityScheduling(jobs, numJobs, &steps, &stepCount, &gantt, &ganttCount);
+        runPriorityScheduling(jobs, numJobs, 0, &steps, &stepCount, &gantt, &ganttCount);
     }
 
     double totalWait = 0.0;
@@ -1444,7 +1539,17 @@ static int evaluatePostfix(const char *postfixExpr, JsonBuf *steps, int *stepCou
     *hasVariablesOut = 0;
 
     char copy[1024];
-    snprintf(copy, sizeof(copy), "%s", postfixExpr);
+    int hasSpaces = (strchr(postfixExpr, ' ') != NULL);
+    int outIdx = 0;
+    if (hasSpaces) {
+        snprintf(copy, sizeof(copy), "%s", postfixExpr);
+    } else {
+        for (int i = 0; postfixExpr[i] != '\0' && outIdx < (int)sizeof(copy) - 3; ++i) {
+            if (outIdx > 0) copy[outIdx++] = ' ';
+            copy[outIdx++] = postfixExpr[i];
+        }
+        copy[outIdx] = '\0';
+    }
 
     ArrayStack emptyOpStack;
     stack_init(&emptyOpStack, 8);

@@ -86,7 +86,7 @@ void deleteValue(int value) {
 // 6. Search & Display
 void search(int value) {
     struct Node *temp = head;
-    int pos = 0;
+    int pos = 1;
     while (temp != NULL) {
         if (temp->data == value) {
             printf("Found %d at position %d\n", value, pos);
